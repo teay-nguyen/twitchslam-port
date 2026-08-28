@@ -56,10 +56,28 @@ class Display3D(object):
                       [-0.5,  0.35, 0.7]])
   FRUSTUM_EDGES = np.array([[0,1],[0,2],[0,3],[0,4],[1,2],[2,3],[3,4],[4,1]])
 
+  # WASD flies the camera, Q/E drop and raise it, hold shift to move faster.
+  # camera_local_translate takes (forward, right, up) in the camera's own frame.
+  MOVE_KEYS = {ord('W'): ( 1,  0,  0), ord('S'): (-1,  0,  0),
+               ord('A'): ( 0, -1,  0), ord('D'): ( 0,  1,  0),
+               ord('E'): ( 0,  0,  1), ord('Q'): ( 0,  0, -1)}
+  MOVE_STEP = 0.25
+
+  def make_mover(self, delta):
+    def move(vis, action, mods):
+      if action == 0:   # 0 release, 1 press, 2 repeat -- keep moving while held
+        return False
+      step = self.MOVE_STEP * (4.0 if mods & 1 else 1.0)   # bit 0 is shift
+      vis.get_view_control().camera_local_translate(*[d*step for d in delta])
+      return True
+    return move
+
   def viewer_init(self, w, h):
     self.state = None
-    self.vis = o3d.visualization.Visualizer()
+    self.vis = o3d.visualization.VisualizerWithKeyCallback()
     self.vis.create_window(window_name='Map Viewer', width=w, height=h)
+    for key, delta in self.MOVE_KEYS.items():
+      self.vis.register_key_action_callback(key, self.make_mover(delta))
 
     opt = self.vis.get_render_option()
     opt.background_color = np.zeros(3)
