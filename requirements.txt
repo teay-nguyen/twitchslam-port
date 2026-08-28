@@ -2,10 +2,12 @@ numpy
 scipy
 opencv-python
 pygame                 # Display2D
-PyOpenGL               # renderer.py / Display3D
+PyOpenGL               # renderer.py
+open3d                 # Display3D (replaces pangolin)
 
 # System packages (Debian/Ubuntu):
 #   sudo apt install python3-venv python3-dev cmake ninja-build libeigen3-dev
+#   sudo apt install libglu1-mesa freeglut3-dev        # renderer.py / fakeslam.py
 #
 # g2o: uoip/g2opy (the lib/*.so binaries) is dead -- CPython 3.6 ABI only.
 # Use the maintained fork. It ships no wheels, so it builds from source:
@@ -21,4 +23,6 @@ PyOpenGL               # renderer.py / Display3D
 #   patchelf --set-rpath '$ORIGIN/../../..' <venv>/lib/python3.12/site-packages/g2o/g2opy.*.so
 #   for f in <venv>/lib/libg2o_*.so*; do patchelf --set-rpath '$ORIGIN' "$f"; done
 
-# pangolin: no maintained Python binding; Display3D still needs porting.
+# pangolin: no maintained Python binding exists (uoip/pangolin is dead, and
+# pypangolin lacks its DrawCameras/DrawPoints helpers), so Display3D was ported
+# to open3d instead. See helpers.prefer_x11_backend() for the WSLg workaround.

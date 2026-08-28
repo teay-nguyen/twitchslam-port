@@ -14,6 +14,14 @@ myjet = np.array([[0.        , 0.        , 0.5       ],
                   [0.99910873, 0.07334786, 0.        ],
                   [0.5       , 0.        , 0.        ]])
 
+# WSLg reports no session type, and both freeglut and open3d's GLFW then pick a
+# wayland/EGL backend: PyOpenGL queries GLX and sees no current context, and
+# open3d fails to init GLEW. XWayland works for both. Left alone when the
+# session type is already known, so real wayland/X11 desktops are unaffected.
+def prefer_x11_backend():
+  if not os.environ.get("XDG_SESSION_TYPE"):
+    os.environ["XDG_SESSION_TYPE"] = "x11"
+
 def hamming_distance(a, b):
   r = (1 << np.arange(8))[:,None]
   return np.count_nonzero((np.bitwise_xor(a,b) & r) != 0)

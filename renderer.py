@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 import sys
 import time
-from helpers import add_ones
+from helpers import add_ones, prefer_x11_backend
+prefer_x11_backend()   # must run before the GLUT library is loaded
+
 import numpy as np
 from OpenGL.GL import *
 from OpenGL.GLU import *
@@ -35,11 +37,13 @@ class Renderer(object):
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB)
     glutInitWindowSize(self.W, self.H)
     glutCreateWindow(b"OpenGL Offscreen")
-    glutHideWindow()
 
-    # not used
+    # not used, but must be registered while the window is still current --
+    # hiding it first leaves PyOpenGL with no valid context
     glutDisplayFunc(self.fakedraw)
     #glutMainLoop()
+
+    glutHideWindow()
 
   def fakedraw(self):
     pass

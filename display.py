@@ -40,59 +40,74 @@ class Display3D(object):
     self.vp.start()
 
   def viewer_thread(self, q):
-    global pangolin, gl
-    import pangolin
-    import OpenGL.GL as gl
+    global o3d
+    from helpers import prefer_x11_backend
+    prefer_x11_backend()
+    import open3d as o3d
     self.viewer_init(1024, 768)
     while 1:
       self.viewer_refresh(q)
 
+  # a camera frustum, as line segments, in the pose's local frame
+  FRUSTUM = np.array([[ 0.0,  0.0,  0.0],
+                      [ 0.5,  0.35, 0.7],
+                      [ 0.5, -0.35, 0.7],
+                      [-0.5, -0.35, 0.7],
+                      [-0.5,  0.35, 0.7]])
+  FRUSTUM_EDGES = np.array([[0,1],[0,2],[0,3],[0,4],[1,2],[2,3],[3,4],[4,1]])
+
   def viewer_init(self, w, h):
-    pangolin.CreateWindowAndBind('Map Viewer', w, h)
-    gl.glEnable(gl.GL_DEPTH_TEST)
+    self.state = None
+    self.vis = o3d.visualization.Visualizer()
+    self.vis.create_window(window_name='Map Viewer', width=w, height=h)
 
-    self.scam = pangolin.OpenGlRenderState(
-      pangolin.ProjectionMatrix(w, h, 420, 420, w//2, h//2, 0.2, 10000),
-      pangolin.ModelViewLookAt(0, -10, -8,
-                               0, 0, 0,
-                               0, -1, 0))
-    self.handler = pangolin.Handler3D(self.scam)
+    opt = self.vis.get_render_option()
+    opt.background_color = np.zeros(3)
+    opt.point_size = 2.0
 
-    # Create Interactive View in window
-    self.dcam = pangolin.CreateDisplay()
-    self.dcam.SetBounds(0.0, 1.0, 0.0, 1.0, w/h)
-    self.dcam.SetHandler(self.handler)
-    # hack to avoid small Pangolin, no idea why it's *2
-    self.dcam.Resize(pangolin.Viewport(0,0,w*2,h*2))
-    self.dcam.Activate()
+    self.pcd = o3d.geometry.PointCloud()
+    self.cams = o3d.geometry.LineSet()
+    self.vis.add_geometry(self.pcd)
+    self.vis.add_geometry(self.cams)
+    self.first = True
 
+  # build one LineSet holding every camera, current one in yellow
+  def cameras_to_lineset(self, poses):
+    pts, edges, colors = [], [], []
+    for i, pose in enumerate(poses):
+      base = len(pts)
+      pts.extend((pose[:3, :3] @ self.FRUSTUM.T).T + pose[:3, 3])
+      edges.extend(self.FRUSTUM_EDGES + base)
+      colors.extend([[1.0, 1.0, 0.0] if i == len(poses)-1 else [0.0, 1.0, 0.0]] *
+                    len(self.FRUSTUM_EDGES))
+    return np.array(pts), np.array(edges), np.array(colors)
 
   def viewer_refresh(self, q):
     while not q.empty():
       self.state = q.get()
 
-    gl.glClear(gl.GL_COLOR_BUFFER_BIT | gl.GL_DEPTH_BUFFER_BIT)
-    gl.glClearColor(0.0, 0.0, 0.0, 1.0)
-    self.dcam.Activate(self.scam)
-
     if self.state is not None:
-      if self.state[0].shape[0] >= 2:
-        # draw poses
-        gl.glColor3f(0.0, 1.0, 0.0)
-        pangolin.DrawCameras(self.state[0][:-1])
+      poses, pts, colors = self.state
 
-      if self.state[0].shape[0] >= 1:
-        # draw current pose as yellow
-        gl.glColor3f(1.0, 1.0, 0.0)
-        pangolin.DrawCameras(self.state[0][-1:])
+      if pts.shape[0] != 0:
+        self.pcd.points = o3d.utility.Vector3dVector(pts)
+        self.pcd.colors = o3d.utility.Vector3dVector(colors)
+        self.vis.update_geometry(self.pcd)
 
-      if self.state[1].shape[0] != 0:
-        # draw keypoints
-        gl.glPointSize(5)
-        gl.glColor3f(1.0, 0.0, 0.0)
-        pangolin.DrawPoints(self.state[1], self.state[2])
+      if poses.shape[0] != 0:
+        cpts, cedges, ccolors = self.cameras_to_lineset(poses)
+        self.cams.points = o3d.utility.Vector3dVector(cpts)
+        self.cams.lines = o3d.utility.Vector2iVector(cedges)
+        self.cams.colors = o3d.utility.Vector3dVector(ccolors)
+        self.vis.update_geometry(self.cams)
 
-    pangolin.FinishFrame()
+      # frame the map once, then leave the camera to the user
+      if self.first and pts.shape[0] != 0:
+        self.vis.reset_view_point(True)
+        self.first = False
+
+    self.vis.poll_events()
+    self.vis.update_renderer()
 
   def paint(self, mapp):
     if self.q is None:
