@@ -5,8 +5,7 @@ from scipy.spatial import cKDTree
 from constants import RANSAC_RESIDUAL_THRES, RANSAC_MAX_TRIALS
 np.set_printoptions(suppress=True)
 
-from skimage.measure import ransac
-from helpers import add_ones, poseRt, fundamentalToRt, normalize, EssentialMatrixTransform, myjet
+from helpers import add_ones, poseRt, fundamentalToRt, normalize, EssentialMatrixTransform, myjet, ransac
 
 def extractFeatures(img):
   orb = cv2.ORB_create()
@@ -14,7 +13,7 @@ def extractFeatures(img):
   pts = cv2.goodFeaturesToTrack(np.mean(img, axis=2).astype(np.uint8), 3000, qualityLevel=0.01, minDistance=7)
 
   # extraction
-  kps = [cv2.KeyPoint(x=f[0][0], y=f[0][1], _size=20) for f in pts]
+  kps = [cv2.KeyPoint(float(f[0][0]), float(f[0][1]), 20) for f in pts]
   kps, des = orb.compute(img, kps)
 
   # return pts and des
@@ -60,6 +59,8 @@ def match_frames(f1, f2):
                           min_samples=8,
                           residual_threshold=RANSAC_RESIDUAL_THRES,
                           max_trials=RANSAC_MAX_TRIALS)
+  if model is None:
+    raise RuntimeError("RANSAC found no essential matrix (%d candidate matches)" % len(ret))
   print("Matches:  %d -> %d -> %d -> %d" % (len(f1.des), len(matches), len(inliers), sum(inliers)))
   return idx1[inliers], idx2[inliers], fundamentalToRt(model.params)
 
@@ -101,7 +102,8 @@ class Frame(object):
           pts.append(tuple(map(lambda x: int(round(x)), f.kpus[idx])))
           lfid = f.id
         if len(pts) >= 2:
-          cv2.polylines(img, np.array([pts], dtype=np.int32), False, myjet[len(pts)]*255, thickness=1, lineType=16)
+          cv2.polylines(img, np.array([pts], dtype=np.int32), False,
+                        tuple(int(c) for c in myjet[len(pts)]*255), thickness=1, lineType=16)
       else:
         cv2.circle(img, (u1, v1), color=(0,0,0), radius=3)
     return img

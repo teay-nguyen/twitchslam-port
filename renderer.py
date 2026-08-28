@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 import sys
 import time
-sys.path.append("lib/macosx")
-sys.path.append("lib/linux")
-
 from helpers import add_ones
 import numpy as np
 from OpenGL.GL import *
@@ -101,7 +98,7 @@ class Renderer(object):
     # render to numpy buffer and return
     glPixelStorei(GL_PACK_ALIGNMENT, 1)
     ret = glReadPixels(0, 0, self.W, self.H, GL_RGBA, GL_UNSIGNED_BYTE)
-    ret = np.fromstring(ret, np.uint8).reshape((self.H, self.W, 4))
+    ret = np.frombuffer(ret, np.uint8).reshape((self.H, self.W, 4))
     glutSwapBuffers()
 
     glPopMatrix()

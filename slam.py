@@ -2,9 +2,6 @@
 import os
 import sys
 
-sys.path.append("lib/macosx")
-sys.path.append("lib/linux")
-
 import time
 import cv2
 from display import Display2D, Display3D

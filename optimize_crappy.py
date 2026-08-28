@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 import sympy as sp
 from sympy.utilities.autowrap import autowrap, ufuncify, binary_function
-from sympy.printing.ccode import ccode
+from sympy.printing.c import ccode
 
 EPS = 1e-10
 

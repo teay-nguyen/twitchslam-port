@@ -1,13 +1,16 @@
-import pygame
-from pygame.locals import DOUBLEBUF
-
+# display backends are imported lazily so that `HEADLESS=1 ./slam.py` needs
+# neither pygame nor pangolin installed
 class Display2D(object):
   def __init__(self, W, H):
+    import pygame
+    from pygame.locals import DOUBLEBUF
+    self.pygame = pygame
     pygame.init()
     self.screen = pygame.display.set_mode((W, H), DOUBLEBUF)
     self.surface = pygame.Surface(self.screen.get_size()).convert()
 
   def paint(self, img):
+    pygame = self.pygame
     # junk
     for event in pygame.event.get():
       pass
@@ -22,20 +25,24 @@ class Display2D(object):
     # blit
     pygame.display.flip()
 
-from multiprocessing import Process, Queue
-import pangolin
-import OpenGL.GL as gl
+import multiprocessing
 import numpy as np
 
 class Display3D(object):
   def __init__(self):
     self.state = None
-    self.q = Queue()
-    self.vp = Process(target=self.viewer_thread, args=(self.q,))
+    # viewer_thread is a bound method and the Queue is inherited, so this
+    # relies on fork; Python 3.14 makes forkserver the Linux default
+    ctx = multiprocessing.get_context("fork")
+    self.q = ctx.Queue()
+    self.vp = ctx.Process(target=self.viewer_thread, args=(self.q,))
     self.vp.daemon = True
     self.vp.start()
 
   def viewer_thread(self, q):
+    global pangolin, gl
+    import pangolin
+    import OpenGL.GL as gl
     self.viewer_init(1024, 768)
     while 1:
       self.viewer_refresh(q)

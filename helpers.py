@@ -45,7 +45,7 @@ def poseRt(R, t):
 
 # pose
 def fundamentalToRt(F):
-  W = np.mat([[0,-1,0],[1,0,0],[0,0,1]],dtype=float)
+  W = np.array([[0,-1,0],[1,0,0],[0,0,1]],dtype=float)
   U,d,Vt = np.linalg.svd(F)
   if np.linalg.det(U) < 0:
     U *= -1.0
@@ -67,6 +67,44 @@ def fundamentalToRt(F):
 
 def normalize(Kinv, pts):
   return np.dot(Kinv, add_ones(pts).T).T[:, 0:2]
+
+# replaces skimage.measure.ransac -- scikit-image is migrating its estimators
+# to a from_estimate() classmethod and deprecating estimate()'s bool return, so a
+# duck-typed model class like the one below rides on shifting internals.
+def ransac(data, model_class, min_samples, residual_threshold, max_trials=100, rng=None):
+  src, dst = data
+  rng = np.random.default_rng() if rng is None else rng
+
+  best_model, best_inliers, best_n, best_err = None, None, -1, np.inf
+  for _ in range(max_trials):
+    idx = rng.choice(src.shape[0], min_samples, replace=False)
+    model = model_class()
+    try:
+      if model.estimate(src[idx], dst[idx]) is False:
+        continue
+      residuals = np.abs(model.residuals(src, dst))
+    except np.linalg.LinAlgError:
+      continue
+
+    inliers = residuals < residual_threshold
+    n_inliers = int(inliers.sum())
+    if n_inliers < min_samples:
+      continue
+
+    err = residuals[inliers].sum()
+    if n_inliers > best_n or (n_inliers == best_n and err < best_err):
+      best_model, best_inliers, best_n, best_err = model, inliers, n_inliers, err
+
+  # refit on the full consensus set
+  if best_model is not None:
+    final = model_class()
+    try:
+      if final.estimate(src[best_inliers], dst[best_inliers]) is not False:
+        best_model = final
+    except np.linalg.LinAlgError:
+      pass
+
+  return best_model, best_inliers
 
 # from https://github.com/scikit-image/scikit-image/blob/master/skimage/transform/_geometric.py
 class EssentialMatrixTransform(object):
